@@ -21,21 +21,35 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 describe("business card approval evidence", () => {
-  it("accepts only a positive, unambiguous card with all fields matching", () => {
+  it("accepts a positive, unambiguous card with a matching email", () => {
     expect(matchesBusinessCard(card, request)).toBe(true);
     expect(
       matchesBusinessCard(
-        { ...card, name: "山田　太郎", email: "TEST@example.com" },
+        {
+          isBusinessCard: true,
+          reviewRequired: false,
+          email: "TEST@example.com",
+        },
         request
       )
     ).toBe(true);
+  });
+  it("does not require matching names or companies when the email matches", () => {
+    const review = parseBusinessCardReview(
+      JSON.stringify({
+        ...card,
+        name: "別表記の氏名",
+        company: "別表記の会社名",
+      })
+    );
+    expect(matchesBusinessCard(review, request)).toBe(true);
   });
   it.each([
     { ...card, isBusinessCard: false },
     { ...card, reviewRequired: true },
     { ...card, email: null },
-    { ...card, name: "別人" },
-    { ...card, company: "別会社" },
+    { ...card, email: "" },
+    { ...card, email: "not an email" },
     { ...card, email: "other@example.com" },
     null,
   ])(

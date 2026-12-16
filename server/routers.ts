@@ -475,7 +475,7 @@ export const appRouter = router({
         let autoApproved = false;
         let approvalEmailSent = false;
         const review = await reviewBusinessCard(input.businessCardBase64, input.businessCardMimeType);
-        if (matchesBusinessCard(review, {name:input.name,company:input.company,email})) {
+        if (matchesBusinessCard(review, {email})) {
           try {
             const approval = await approveRegistration(requestId);
             if (approval.success) { autoApproved = true; approvalEmailSent = approval.emailSent; }
