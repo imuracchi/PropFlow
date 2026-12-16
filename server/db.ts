@@ -555,6 +555,26 @@ export async function getRegistrationRequest(id: number) {
   return request;
 }
 
+/** Lock the request so automatic/manual approval cannot create or email two accounts. */
+export async function completeRegistrationAccount(id: number, credentials: {openId:string;passwordHash:string}, reviewedBy?:number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async tx => {
+    const [request] = await tx.select().from(registrationRequests).where(eq(registrationRequests.id,id)).limit(1).for("update");
+    if (!request || request.status !== "pending") return null;
+    const [existing] = await tx.select({id:users.id}).from(users).where(eq(users.email,request.email)).limit(1);
+    if (existing) return null;
+    const [created] = await tx.insert(users).values({
+      ...credentials,email:request.email,name:request.name,company:request.company,
+      phone:request.phone,fax:request.fax,zipCode:request.zipCode,address:request.address,url:request.url,license:request.license,
+      businessCardBase64:request.businessCardBase64,loginMethod:"proxy",role:"user",status:"active",verified:1,
+      termsAgreedAt:request.termsAgreedAt,termsAgreedVersion:request.termsAgreedVersion,
+    });
+    await tx.update(registrationRequests).set({status:"completed",reviewedAt:new Date(),reviewedBy:reviewedBy??null}).where(eq(registrationRequests.id,id));
+    return {userId:created.insertId,request};
+  });
+}
+
 export async function getApprovedRegistrationRequestByEmail(email: string) {
   const db = await getDb();
   if (!db) return undefined;

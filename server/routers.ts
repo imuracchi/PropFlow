@@ -1,3 +1,5 @@
+import { matchesBusinessCard, reviewBusinessCard } from "./_core/businessCardReview";
+import { approveRegistration } from "./_core/registrationApproval";
 import type { NotificationEvent } from "../shared/notificationPreferences";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { isSoldPolicyActive, SOLD_POLICY_START } from "@shared/soldRetention";
@@ -463,12 +465,22 @@ export const appRouter = router({
           } as const;
         }
         const { acceptedTerms: _acceptedTerms, ...requestInput } = input;
-        await db.createRegistrationRequest({
+        const requestId = await db.createRegistrationRequest({
           ...requestInput,
           email,
           termsAgreedAt: new Date(),
           termsAgreedVersion: CURRENT_LEGAL_VERSION,
         });
+
+        let autoApproved = false;
+        let approvalEmailSent = false;
+        const review = await reviewBusinessCard(input.businessCardBase64, input.businessCardMimeType);
+        if (matchesBusinessCard(review, {name:input.name,company:input.company,email})) {
+          try {
+            const approval = await approveRegistration(requestId);
+            if (approval.success) { autoApproved = true; approvalEmailSent = approval.emailSent; }
+          } catch { console.error("[Registration] Automatic approval failed; request requires operator review"); }
+        }
 
         const escapeHtml = (value: string) =>
           value
@@ -481,9 +493,10 @@ export const appRouter = router({
         const { sendMail } = await import("./_core/mail");
         sendMail(
           "propflow@gspec.me",
-          "【PropFlow】代理登録申請が届きました",
+          autoApproved ? "【PropFlow】名刺確認により自動承認しました" : "【PropFlow】代理登録申請が届きました",
           `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;">
-            <h2 style="color:#1e3a5f;">代理登録申請が届きました</h2>
+            <h2 style="color:#1e3a5f;">${autoApproved ? "名刺確認により自動承認しました" : "代理登録申請が届きました"}</h2>
+            ${autoApproved ? `<p>登録完了メール：${approvalEmailSent ? "送信成功" : "送信失敗。管理画面からご対応ください。"}</p>` : "<p>自動承認の条件を満たさなかったため、名刺と申請内容を手動でご確認ください。</p>"}
             <p>氏名：${escapeHtml(input.name)}</p>
             <p>会社名：${escapeHtml(input.company)}</p>
             <p>メール：${escapeHtml(email)}</p>
@@ -491,7 +504,7 @@ export const appRouter = router({
             <a href="${siteUrl}/v2/admin" style="display:inline-block;background:#173f70;color:white;padding:10px 24px;text-decoration:none;font-weight:600;">管理画面で確認する</a>
           </div>`
         ).catch(() => {});
-        sendMail(
+        if (!autoApproved) sendMail(
           email,
           "【PropFlow】代理登録申請を受け付けました",
           `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;color:#263b58;line-height:1.8;">
@@ -507,7 +520,7 @@ export const appRouter = router({
             <p style="color:#64748b;font-size:13px;">確認にはお時間をいただく場合があります。承認メールが届かない場合は、迷惑メールフォルダもご確認ください。</p>
           </div>`
         ).catch(() => {});
-        return { success: true } as const;
+        return { success: true, autoApproved, emailSent: autoApproved ? approvalEmailSent : undefined } as const;
       }),
   }),
   auth: router({
@@ -3964,110 +3977,7 @@ ${propList}`,
 
     approveRegistrationRequest: adminProcedure
       .input(z.object({ id: z.number() }))
-      .mutation(async ({ input, ctx }) => {
-        const request = await db.getRegistrationRequest(input.id);
-        if (!request || request.status !== "pending") {
-          return {
-            success: false,
-            error: "確認待ちの申請が見つかりません",
-          } as const;
-        }
-        if (await db.getUserByEmail(request.email)) {
-          return {
-            success: false,
-            error: "このメールアドレスは既に登録されています",
-          } as const;
-        }
-        const phoneDigits = (request.phone ?? "").replace(/\D/g, "");
-        const initialPassword =
-          phoneDigits.length >= 8 ? phoneDigits.slice(-8) : nanoid(12);
-        const passwordHash = await hashPassword(initialPassword);
-        const newUser = await db.createUser({
-          openId: nanoid(),
-          email: request.email,
-          passwordHash,
-          name: request.name,
-          company: request.company,
-          phone: request.phone,
-          fax: request.fax,
-          zipCode: request.zipCode,
-          address: request.address,
-          url: request.url,
-          license: request.license,
-          businessCardBase64: request.businessCardBase64,
-          loginMethod: "proxy",
-          role: "user",
-          status: "active",
-          verified: 1,
-        });
-        if (!newUser) {
-          return {
-            success: false,
-            error: "ユーザーを登録できませんでした",
-          } as const;
-        }
-        const safeName = request.name
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;")
-          .replace(/'/g, "&#039;");
-        const { sendMail } = await import("./_core/mail");
-        const loginUrl = request.sourcePropertyId
-          ? `${PUBLIC_SITE_URL}/?returnTo=${encodeURIComponent(`/v2/property/${request.sourcePropertyId}`)}`
-          : `${PUBLIC_SITE_URL}/`;
-        const emailSent = await sendMail(
-          request.email,
-          "【PropFlow】ご登録完了のお知らせ",
-          `
-<p>${safeName}　様</p>
-<p>お問い合わせ、並びに、ご登録希望ありがとうございます。</p>
-<p>下記にてご登録をさせて頂きました。</p>
-<p>
-  ログインURL：<a href="${loginUrl}">${loginUrl}</a><br>
-  ログインID：${request.email}<br>
-  初期パスワード：${initialPassword}
-</p>
-${request.sourcePropertyId ? `<p>登録申請のきっかけとなった物件：PF-${request.sourcePropertyId}<br>上記URLからログインすると、該当物件を確認できます。</p>` : ""}
-<p>パスワードは、ログイン後にマイページから変更頂けます。</p>
-<p>
-  個別物件のご質問に関しては、<br>
-  物件詳細画面から「問い合わせる」にてご登録企業様にご連絡頂けます。<br>
-  ※1on1ですので、他の方から見える事はございません。
-</p>
-<p>
-  使い方などのご不明点ございましたら、<br>
-  support@gspec.me、または公式LINEからご連絡くださいませ。
-</p>
-<p>宜しくお願い致します。</p>
-<p>PropFlowサポート　加藤</p>
-          `.trim(),
-          {
-            replyTo: "support@gspec.me",
-            bcc: "support@gspec.me",
-          }
-        );
-        if (!emailSent) {
-          await db.updateRegistrationRequestStatus(
-            request.id,
-            "completed",
-            ctx.user.id
-          );
-          return { success: true, emailSent: false } as const;
-        }
-        await db.updateRegistrationRequestStatus(
-          request.id,
-          "completed",
-          ctx.user.id
-        );
-        db.logActivity(
-          ctx.user.id,
-          "approve_registration_request",
-          `代理登録申請 ${request.email} を承認`,
-          ctx.req.headers["user-agent"]
-        ).catch(() => {});
-        return { success: true, emailSent: true } as const;
-      }),
+      .mutation(async ({ input, ctx }) => approveRegistration(input.id, ctx.user.id)),
 
     rejectRegistrationRequest: adminProcedure
       .input(z.object({ id: z.number() }))

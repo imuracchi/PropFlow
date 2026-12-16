@@ -32,6 +32,7 @@ export default function RegistrationRequest() {
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [approval, setApproval] = useState<{autoApproved:boolean;emailSent?:boolean} | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const readCard = trpc.auth.readBusinessCard.useMutation();
@@ -100,6 +101,7 @@ export default function RegistrationRequest() {
         setError(result.error);
         return;
       }
+      setApproval({autoApproved:result.autoApproved,emailSent:result.emailSent});
       setSubmitted(true);
     } catch {
       setError("申請を送信できませんでした。時間をおいてもう一度お試しください");
@@ -111,14 +113,16 @@ export default function RegistrationRequest() {
       <AuthPageShell>
         <div className="w-full border border-[#d6dee8] bg-white p-8 text-center">
           <CheckCircle className="mx-auto size-12 text-green-600" />
-          <h1 className="mt-4 text-xl font-bold text-[#102d50]">申請を受け付けました</h1>
-          <p className="mt-3 text-sm leading-6 text-[#65748a]">名刺に記載されたメールアドレスへ受付完了メールをお送りしました。</p>
+          <h1 className="mt-4 text-xl font-bold text-[#102d50]">{approval?.autoApproved ? "登録が完了しました" : "申請を受け付けました"}</h1>
+          {approval?.autoApproved ? <p className="mt-3 text-sm leading-6 text-[#65748a]">{approval.emailSent ? "名刺を確認し、自動承認しました。名刺のメールアドレスへログインIDと初期パスワードをお送りしました。" : "アカウントを登録しましたが、ご案内メールを送信できませんでした。ログイン情報について運営へお問い合わせください。"}</p> : <>
+          <p className="mt-3 text-sm leading-6 text-[#65748a]">名刺の自動確認だけでは承認できなかったため、運営が申請内容を確認します。</p>
           <ol className="mx-auto mt-5 max-w-md space-y-3 border-y border-[#dce3eb] py-5 text-left text-sm leading-6 text-[#526176]">
             <li><strong className="mr-2 text-[#173f70]">1.</strong>管理者が名刺の内容を確認します。</li>
             <li><strong className="mr-2 text-[#173f70]">2.</strong>確認後、PropFlowがアカウントを代理登録します。</li>
             <li><strong className="mr-2 text-[#173f70]">3.</strong>ログインIDと初期パスワードを記載したメールが届きます。</li>
             <li><strong className="mr-2 text-[#173f70]">4.</strong>届いたログイン情報でPropFlowへログインしてください。</li>
           </ol>
+          </>}
           <p className="mt-4 text-xs leading-5 text-[#758194]">メールが届かない場合は、迷惑メールフォルダもご確認ください。</p>
           <button onClick={() => setLocation(sourcePath)} className="mt-6 h-11 bg-[#173f70] px-6 text-sm font-bold text-white">{sourcePropertyId > 0 ? "物件ページへ戻る" : "ログイン画面へ"}</button>
         </div>
