@@ -1,3 +1,4 @@
+import { and, gte, sql } from "drizzle-orm";
 import { enforceAbuseLimit, sourceAddress } from "./_core/abuseRateLimit";
 import { matchesBusinessCard, reviewBusinessCard } from "./_core/businessCardReview";
 import { approveRegistration } from "./_core/registrationApproval";
@@ -576,7 +577,7 @@ export const appRouter = router({
           undefined,
           ctx.req.headers["user-agent"]
         ).catch(() => {});
-        const token = await createSessionToken(user.id, user.openId);
+        const token = await createSessionToken(user.id, user.openId, user.sessionVersion);
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, token, {
           ...cookieOptions,
@@ -839,14 +840,16 @@ JSONのみ返してください。`,
         }
         const { hashPassword } = await import("./_core/auth");
         const newHash = await hashPassword(input.password);
-        await dbConn
+        const [updated] = await dbConn
           .update(users)
           .set({
             passwordHash: newHash,
+            sessionVersion: sql`${users.sessionVersion} + 1`,
             resetToken: null,
             resetTokenExpiresAt: null,
           })
-          .where(eq(users.id, user.id));
+          .where(and(eq(users.id, user.id), eq(users.resetToken, input.token), gte(users.resetTokenExpiresAt, new Date())));
+        if (!updated.affectedRows) return { success: false, error: "リンクは使用済みか期限切れです" } as const;
         return { success: true } as const;
       }),
 
@@ -879,10 +882,12 @@ JSONのみ返してください。`,
           } as const;
         const { users } = await import("../drizzle/schema");
         const { eq } = await import("drizzle-orm");
-        await dbConn
+        const [updated] = await dbConn
           .update(users)
-          .set({ passwordHash: newHash })
-          .where(eq(users.id, ctx.user.id));
+          .set({ passwordHash: newHash, sessionVersion: sql`${users.sessionVersion} + 1`, resetToken: null, resetTokenExpiresAt: null })
+          .where(and(eq(users.id, ctx.user.id), eq(users.passwordHash, user.passwordHash)));
+        if (!updated.affectedRows) return { success: false, error: "パスワードが更新されています。再ログインしてお試しください" } as const;
+        ctx.res.clearCookie(COOKIE_NAME, { ...getSessionCookieOptions(ctx.req), maxAge: -1 });
         return { success: true } as const;
       }),
 
@@ -4238,7 +4243,7 @@ ${propList}`,
         const { eq } = await import("drizzle-orm");
         await dbConn
           .update(users)
-          .set({ passwordHash: newHash })
+          .set({ passwordHash: newHash, sessionVersion: sql`${users.sessionVersion} + 1`, resetToken: null, resetTokenExpiresAt: null })
           .where(eq(users.id, input.userId));
         const { sendMail } = await import("./_core/mail");
         const nameLabel = user.name ? `${user.name}　様` : "　様";
@@ -4283,7 +4288,8 @@ ${propList}`,
           return { success: false, error: "ユーザーが見つかりません" } as const;
         const token = await createSessionToken(
           targetUser.id,
-          targetUser.openId
+          targetUser.openId,
+          targetUser.sessionVersion
         );
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, token, {

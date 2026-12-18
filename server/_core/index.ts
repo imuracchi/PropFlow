@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { registerMemberFileProtection } from "./memberSession";
+import type { User } from "../../drizzle/schema";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -182,17 +184,15 @@ async function startServer() {
 
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  registerMemberFileProtection(app);
 
   app.get("/api/dm-attachments/:attachmentId", async (req, res) => {
     try {
-      const { getSessionCookie, verifySessionToken } = await import("./auth");
       const db = await import("../db");
-      const cookie = getSessionCookie(req);
-      const session = cookie ? await verifySessionToken(cookie) : null;
-      if (!session) return res.status(401).end();
+      const user = res.locals.member as User;
       const attachmentId = Number(req.params.attachmentId);
       if (!Number.isInteger(attachmentId)) return res.status(400).end();
-      const attachment = await db.getDmAttachmentForUser(attachmentId, session.userId);
+      const attachment = await db.getDmAttachmentForUser(attachmentId, user.id);
       if (!attachment) return res.status(404).end();
       if (attachment.deletedAt || attachment.expiresAt.getTime() <= Date.now()) return res.status(410).json({ error: "添付ファイルの保存期限が終了しました" });
       const { getDmAttachmentObject } = await import("./dmAttachmentStorage");
@@ -354,30 +354,8 @@ async function startServer() {
   // Direct file serving endpoint — serves binary to let the native browser PDF viewer handle rendering
   app.get("/api/files/raw/:fileId", async (req, res) => {
     try {
-      const { getSessionCookie, verifySessionToken } = await import("./auth");
-      const {
-        getUserById,
-        getPropertyFileContent,
-        getPropertyById,
-        getPropertyExclusions,
-      } = await import("../db");
-
-      const cookie = getSessionCookie(req);
-      if (!cookie) {
-        res.status(401).end();
-        return;
-      }
-      const session = await verifySessionToken(cookie);
-      if (!session) {
-        res.status(401).end();
-        return;
-      }
-      const user = await getUserById(session.userId);
-      if (!user) {
-        res.status(401).end();
-        return;
-      }
-
+      const { getPropertyFileContent, getPropertyById, getPropertyExclusions } = await import("../db");
+      const user = res.locals.member as User;
       const fileId = parseInt(req.params.fileId, 10);
       if (isNaN(fileId)) {
         res.status(400).end();
@@ -439,7 +417,7 @@ async function startServer() {
         `${req.query.download === "1" ? "attachment" : "inline"}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
       );
       res.setHeader("Content-Length", binary.length);
-      res.setHeader("Cache-Control", "private, max-age=300");
+      res.setHeader("Cache-Control", "private, no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.send(binary);
     } catch (e) {
@@ -451,14 +429,8 @@ async function startServer() {
   // Download every currently visible document for one accessible property as a single ZIP.
   app.get("/api/properties/:propertyId/files.zip", async (req, res) => {
     try {
-      const { getSessionCookie, verifySessionToken } = await import("./auth");
-      const { getUserById, getPropertyById, getPropertyExclusions, getPropertyFileContent, listPropertyFiles } = await import("../db");
-      const cookie = getSessionCookie(req);
-      if (!cookie) return res.status(401).end();
-      const session = await verifySessionToken(cookie);
-      if (!session) return res.status(401).end();
-      const user = await getUserById(session.userId);
-      if (!user) return res.status(401).end();
+      const { getPropertyById, getPropertyExclusions, getPropertyFileContent, listPropertyFiles } = await import("../db");
+      const user = res.locals.member as User;
       const propertyId = Number(req.params.propertyId);
       if (!Number.isInteger(propertyId) || propertyId <= 0) return res.status(400).end();
       const property = await getPropertyById(propertyId);
@@ -568,24 +540,6 @@ async function startServer() {
   // PDF generation from HTML
   app.post("/api/generate-pdf", async (req, res) => {
     try {
-      const { getSessionCookie, verifySessionToken } = await import("./auth");
-      const { getUserById } = await import("../db");
-      const cookie = getSessionCookie(req);
-      if (!cookie) {
-        res.status(401).end();
-        return;
-      }
-      const session = await verifySessionToken(cookie);
-      if (!session) {
-        res.status(401).end();
-        return;
-      }
-      const user = await getUserById(session.userId);
-      if (!user) {
-        res.status(401).end();
-        return;
-      }
-
       const { html } = req.body as { html?: string };
       if (!html || typeof html !== "string") {
         res.status(400).json({ error: "html required" });

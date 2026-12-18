@@ -97,6 +97,7 @@ export async function runStartupMigrations() {
   _migrationsDone = true;
 
   const stmts = [
+    "ALTER TABLE `users` ADD COLUMN `sessionVersion` int NOT NULL DEFAULT 0",
     "CREATE TABLE IF NOT EXISTS abuse_rate_limits (bucketKey char(64) PRIMARY KEY, hits int unsigned NOT NULL, expiresAt datetime NOT NULL, INDEX idx_abuse_rate_limits_expiry (expiresAt)) ENGINE=InnoDB",
     "ALTER TABLE `properties` ADD COLUMN `published` int NOT NULL DEFAULT 1",
     "ALTER TABLE `properties` ADD COLUMN `publishedAt` timestamp NULL",
@@ -789,7 +790,7 @@ export async function updateUserStatus(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(users).set({ status }).where(eq(users.id, id));
+  await db.update(users).set({ status, ...(status === "suspended" ? { sessionVersion: sql`${users.sessionVersion} + 1`, resetToken: null, resetTokenExpiresAt: null } : {}) }).where(eq(users.id, id));
 }
 
 export async function setUserAnnouncementExclusion(

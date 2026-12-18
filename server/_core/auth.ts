@@ -24,21 +24,22 @@ function getSecret() {
   return new TextEncoder().encode(ENV.cookieSecret);
 }
 
-export async function createSessionToken(userId: number, openId: string): Promise<string> {
+export async function createSessionToken(userId: number, openId: string, sessionVersion = 0): Promise<string> {
   const expiresAt = Math.floor((Date.now() + ONE_YEAR_MS) / 1000);
-  return new SignJWT({ userId, openId })
+  return new SignJWT({ userId, openId, sessionVersion })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setExpirationTime(expiresAt)
     .sign(getSecret());
 }
 
-export async function verifySessionToken(token: string): Promise<{ userId: number; openId: string } | null> {
+export async function verifySessionToken(token: string): Promise<{ userId: number; openId: string; sessionVersion: number } | null> {
   try {
     const { payload } = await jwtVerify(token, getSecret(), { algorithms: ["HS256"] });
     const userId = payload.userId as number;
     const openId = payload.openId as string;
-    if (!userId || !openId) return null;
-    return { userId, openId };
+    const sessionVersion = payload.sessionVersion ?? 0;
+    if (!Number.isSafeInteger(userId) || userId <= 0 || typeof openId !== "string" || !openId || !Number.isSafeInteger(sessionVersion) || Number(sessionVersion) < 0) return null;
+    return { userId, openId, sessionVersion: Number(sessionVersion) };
   } catch {
     return null;
   }

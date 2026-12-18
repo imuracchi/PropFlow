@@ -21,6 +21,7 @@ export const users = mysqlTable("users", {
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   email: varchar("email", { length: 320 }).notNull().unique(),
   passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
+  sessionVersion: int("sessionVersion").default(0).notNull(),
   name: text("name"),
   company: text("company"),
   phone: varchar("phone", { length: 32 }),
