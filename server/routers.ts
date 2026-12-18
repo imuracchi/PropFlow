@@ -590,36 +590,11 @@ export const appRouter = router({
 
     sendRegistrationEmail: publicProcedure
       .input(z.object({ email: z.string().email() }))
-      .mutation(async ({ input }) => {
-        const existing = await db.getUserByEmail(input.email);
-        if (existing) {
-          return {
-            success: false,
-            error: "このメールアドレスは既に登録されています",
-          } as const;
-        }
-        const token = nanoid(32);
-        const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
-        await db.createRegistrationToken(input.email, token, expiresAt);
-        const siteUrl = PUBLIC_SITE_URL;
-        const registerUrl = `${siteUrl}/register/${token}`;
-        const { sendMail } = await import("./_core/mail");
-        await sendMail(
-          input.email,
-          "【PropFlow】新規登録のご案内",
-          `
-          <div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:20px;">
-            <h2 style="color:#2563eb;">PropFlow 新規登録</h2>
-            <p>以下のリンクから登録を完了してください。</p>
-            <a href="${registerUrl}" style="display:inline-block;background:#2563eb;color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;margin:16px 0;">登録フォームを開く</a>
-            <p style="color:#888;font-size:13px;">このリンクの有効期限は72時間です。</p>
-            <p style="color:#888;font-size:13px;">心当たりがない場合はこのメールを無視してください。</p>
-            <p style="color:#9ca3af;font-size:12px;">このメールはPropFlowからの送信専用です。ご返信頂けません。</p>
-          </div>
-        `
-        );
-        return { success: true } as const;
-      }),
+      // Legacy registration is closed: all new members must submit a card for review.
+      .mutation(async () => ({
+        success: false as const,
+        error: "名刺確認が必要です。名刺による登録申請をご利用ください。",
+      })),
 
     registerDirect: publicProcedure
       .input(
@@ -636,45 +611,11 @@ export const appRouter = router({
           acceptedTerms: z.literal(true),
         })
       )
-      .mutation(async ({ input }) => {
-        const existing = await db.getUserByEmail(input.email);
-        if (existing)
-          return {
-            success: false,
-            error: "このメールアドレスは既に登録されています",
-          } as const;
-        const hashed = await hashPassword(input.password);
-        try {
-          const newUser = await db.createUser({
-            openId: nanoid(),
-            email: input.email,
-            passwordHash: hashed,
-            name: input.name,
-            company: input.company,
-            license: input.license ?? "",
-            phone: input.phone ?? null,
-            fax: input.fax ?? null,
-            url: input.url ?? null,
-            loginMethod: "email",
-            role: "user",
-            status: "active",
-            termsAgreedAt: new Date(),
-            termsAgreedVersion: CURRENT_LEGAL_VERSION,
-          });
-          if (input.businessCardBase64 && newUser) {
-            await db.updateUserBusinessCard(
-              newUser.id,
-              input.businessCardBase64
-            );
-          }
-          return { success: true } as const;
-        } catch (err: any) {
-          return {
-            success: false,
-            error: err.message ?? "登録に失敗しました",
-          } as const;
-        }
-      }),
+      // Legacy registration is closed: all new members must submit a card for review.
+      .mutation(async () => ({
+        success: false as const,
+        error: "名刺確認が必要です。名刺による登録申請をご利用ください。",
+      })),
 
     readBusinessCard: publicProcedure
       .input(
@@ -746,102 +687,15 @@ JSONのみ返してください。`,
           acceptedTerms: z.literal(true),
         })
       )
-      .mutation(async ({ input }) => {
-        const tokenData = await db.getRegistrationToken(input.token);
-        if (!tokenData) {
-          return { success: false, error: "無効なリンクです" } as const;
-        }
-        if (tokenData.used === 1) {
-          return {
-            success: false,
-            error: "このリンクは既に使用されています",
-          } as const;
-        }
-        if (new Date() > tokenData.expiresAt) {
-          return {
-            success: false,
-            error:
-              "リンクの有効期限が切れています。再度メールを送信してください",
-          } as const;
-        }
-        const existing = await db.getUserByEmail(tokenData.email);
-        if (existing) {
-          return {
-            success: false,
-            error: "このメールアドレスは既に登録されています",
-          } as const;
-        }
-        const approvedRequest = await db.getApprovedRegistrationRequestByEmail(
-          tokenData.email
-        );
-        const hashed = await hashPassword(input.password);
-        try {
-          const newUser = await db.createUser({
-            openId: nanoid(),
-            email: tokenData.email,
-            passwordHash: hashed,
-            name: input.name,
-            company: input.company,
-            license: input.license,
-            phone: input.phone ?? null,
-            fax: input.fax ?? null,
-            url: input.url ?? null,
-            loginMethod: "email",
-            role: "user",
-            status: "active",
-            termsAgreedAt: new Date(),
-            termsAgreedVersion: CURRENT_LEGAL_VERSION,
-          });
-          const businessCardBase64 =
-            input.businessCardBase64 ?? approvedRequest?.businessCardBase64;
-          if (businessCardBase64 && newUser) {
-            await db.updateUserBusinessCard(newUser.id, businessCardBase64);
-          }
-        } catch (err: any) {
-          return {
-            success: false,
-            error: err.message ?? "登録に失敗しました",
-          } as const;
-        }
-        await db.markTokenUsed(input.token);
-        if (approvedRequest) {
-          await db.updateRegistrationRequestStatus(
-            approvedRequest.id,
-            "completed"
-          );
-        }
-        return { success: true } as const;
-      }),
+      // Legacy registration is closed: all new members must submit a card for review.
+      .mutation(async () => ({
+        success: false as const,
+        error: "名刺確認が必要です。名刺による登録申請をご利用ください。",
+      })),
 
     verifyToken: publicProcedure
       .input(z.object({ token: z.string() }))
-      .query(async ({ input }) => {
-        const tokenData = await db.getRegistrationToken(input.token);
-        if (
-          !tokenData ||
-          tokenData.used === 1 ||
-          new Date() > tokenData.expiresAt
-        ) {
-          return { valid: false, email: null } as const;
-        }
-        const request = await db.getApprovedRegistrationRequestByEmail(
-          tokenData.email
-        );
-        return {
-          valid: true,
-          email: tokenData.email,
-          request: request
-            ? {
-                name: request.name,
-                company: request.company,
-                phone: request.phone,
-                fax: request.fax,
-                url: request.url,
-                license: request.license,
-              }
-            : null,
-        } as const;
-      }),
+      .query(async () => ({ valid: false as const, email: null, request: null })),
 
     updateLogo: protectedProcedure
       .input(z.object({ logoBase64: z.string().nullable() }))
@@ -4267,6 +4121,10 @@ ${propList}`,
         })
       )
       .mutation(async ({ input, ctx }) => {
+        // An administrator performs the manual card review before proxy registration.
+        if (!input.businessCardBase64?.trim()) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "代理登録にも確認済みの名刺画像が必要です" });
+        }
         const existing = await db.getUserByEmail(input.email);
         if (existing)
           return {

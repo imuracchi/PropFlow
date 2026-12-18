@@ -561,7 +561,7 @@ export async function completeRegistrationAccount(id: number, credentials: {open
   if (!db) throw new Error("Database not available");
   return db.transaction(async tx => {
     const [request] = await tx.select().from(registrationRequests).where(eq(registrationRequests.id,id)).limit(1).for("update");
-    if (!request || request.status !== "pending") return null;
+    if (!request || request.status !== "pending" || !request.businessCardBase64?.trim()) return null;
     const [existing] = await tx.select({id:users.id}).from(users).where(eq(users.email,request.email)).limit(1);
     if (existing) return null;
     const [created] = await tx.insert(users).values({
