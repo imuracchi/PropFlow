@@ -99,6 +99,8 @@ async function renderPropertyPdf(html: string) {
 
 async function startServer() {
   const app = express();
+  // Railway appends the client address at the last proxy hop.
+  app.set("trust proxy", 1);
   const server = createServer(app);
 
   // Keep previously distributed Railway links usable. Redirect browser
@@ -1021,6 +1023,13 @@ async function startServer() {
     }
   });
   console.log("[CRON] 予約配信チェック: 毎分実行");
+  cron.schedule("17 * * * *", async () => {
+    try {
+      const { getDb } = await import("../db");
+      const { sql } = await import("drizzle-orm");
+      await (await getDb())?.execute(sql`DELETE FROM abuse_rate_limits WHERE expiresAt < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY) LIMIT 10000`);
+    } catch { console.error("[RateLimit] Cleanup failed"); }
+  });
 }
 
 startServer().catch(console.error);

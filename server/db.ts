@@ -97,6 +97,7 @@ export async function runStartupMigrations() {
   _migrationsDone = true;
 
   const stmts = [
+    "CREATE TABLE IF NOT EXISTS abuse_rate_limits (bucketKey char(64) PRIMARY KEY, hits int unsigned NOT NULL, expiresAt datetime NOT NULL, INDEX idx_abuse_rate_limits_expiry (expiresAt)) ENGINE=InnoDB",
     "ALTER TABLE `properties` ADD COLUMN `published` int NOT NULL DEFAULT 1",
     "ALTER TABLE `properties` ADD COLUMN `publishedAt` timestamp NULL",
     "ALTER TABLE `properties` ADD COLUMN `scheduledPublishAt` timestamp NULL AFTER `publishedAt`",

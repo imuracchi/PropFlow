@@ -1,3 +1,4 @@
+import { enforceAbuseLimit, sourceAddress } from "./_core/abuseRateLimit";
 import { matchesBusinessCard, reviewBusinessCard } from "./_core/businessCardReview";
 import { approveRegistration } from "./_core/registrationApproval";
 import type { NotificationEvent } from "../shared/notificationPreferences";
@@ -61,8 +62,7 @@ async function ensurePropertyCanBePublished(
 }
 
 function publicRequestKey(req: { headers: Record<string, unknown>; socket?: { remoteAddress?: string } }) {
-  const forwarded = req.headers["x-forwarded-for"];
-  return (Array.isArray(forwarded) ? forwarded[0] : String(forwarded ?? "").split(",")[0]).trim() || req.socket?.remoteAddress || "unknown";
+  return sourceAddress(req);
 }
 
 function checkPublicAnalyticsRateLimit(req: { headers: Record<string, unknown>; socket?: { remoteAddress?: string } }) {
@@ -96,14 +96,7 @@ function checkPublicFeedbackRateLimit(req: {
   headers: Record<string, unknown>;
   socket?: { remoteAddress?: string };
 }) {
-  const forwarded = req.headers["x-forwarded-for"];
-  const key =
-    (Array.isArray(forwarded)
-      ? forwarded[0]
-      : String(forwarded ?? "").split(",")[0]
-    ).trim() ||
-    req.socket?.remoteAddress ||
-    "unknown";
+  const key = sourceAddress(req);
   const now = Date.now();
   const recent = (publicFeedbackAttempts.get(key) ?? []).filter(
     time => now - time < 60 * 60 * 1000
@@ -430,7 +423,10 @@ export const appRouter = router({
           acceptedTerms: z.literal(true),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("registration", ctx.req, input.email);
+        await enforceAbuseLimit("card", ctx.req, ctx.user ? `user:${ctx.user.id}` : undefined);
+        await enforceAbuseLimit("email", ctx.req, input.email);
         if (input.sourcePropertyId) {
           if (input.sourceIntent === "inquiry") {
             const sourceProperty = await db.getPropertyById(input.sourcePropertyId);
@@ -538,6 +534,7 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("login", ctx.req, input.email);
         const user = await db.getUserByEmail(input.email);
         if (!user) {
           return {
@@ -619,15 +616,16 @@ export const appRouter = router({
 
     readBusinessCard: publicProcedure
       .input(
-        z.object({ imageBase64: z.string(), mimeType: z.string().optional() })
+        z.object({ imageBase64: z.string().min(1).max(11_184_812), mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]).optional() })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("card", ctx.req, ctx.user ? `user:${ctx.user.id}` : undefined);
         const { parsed } = await import("dotenv").then(d => d.config());
         const apiKey =
           parsed?.ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY;
         if (!apiKey) return { success: false, data: null };
         const Anthropic = (await import("@anthropic-ai/sdk")).default;
-        const client = new Anthropic({ apiKey });
+        const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 0 });
         const mediaType = (input.mimeType ?? "image/jpeg") as
           | "image/jpeg"
           | "image/png"
@@ -707,6 +705,7 @@ JSONのみ返してください。`,
     saveBusinessCard: protectedProcedure
       .input(z.object({ businessCardBase64: z.string().nullable() }))
       .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("memberMail", ctx.req, `user:${ctx.user.id}`);
         await db.updateUserBusinessCard(ctx.user.id, input.businessCardBase64);
         if (!input.businessCardBase64)
           return { success: true, emailSent: false };
@@ -780,7 +779,8 @@ JSONのみ返してください。`,
 
     requestPasswordReset: publicProcedure
       .input(z.object({ email: z.string().email() }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("email", ctx.req, input.email);
         const user = await db.getUserByEmail(input.email);
         if (!user) return { success: true } as const;
         const token = nanoid(64);
@@ -811,7 +811,8 @@ JSONのみ返してください。`,
 
     resetPassword: publicProcedure
       .input(z.object({ token: z.string(), password: z.string().min(8) }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("login", ctx.req);
         const dbConn = await db.getDb();
         if (!dbConn)
           return {
@@ -1034,6 +1035,7 @@ JSONのみ返してください。`,
     sendEmail: protectedProcedure
       .input(z.object({ fileIds: z.array(z.number().int().positive()).min(1).max(10), email: z.string().trim().email().max(320) }))
       .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("email", ctx.req, input.email);
         const fileIds = [...new Set(input.fileIds)];
         const files = await Promise.all(fileIds.map(fileId => db.getPropertyFileContent(fileId)));
         const file = files[0];
@@ -1122,6 +1124,7 @@ JSONのみ返してください。`,
         acceptedProhibitions: z.literal(true),
       }))
       .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("email", ctx.req, input.email);
         if (!checkExternalShareUnlockRateLimit(ctx.req)) {
           throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "試行回数が上限に達しました。時間をおいてお試しください" });
         }
@@ -1178,7 +1181,8 @@ JSONのみ返してください。`,
         acceptedTransactionNotice: z.literal(true),
       }))
       .mutation(async ({ input, ctx }) => {
-        checkExternalShareUnlockRateLimit(ctx.req);
+        await enforceAbuseLimit("email", ctx.req, input.email);
+        if (!checkExternalShareUnlockRateLimit(ctx.req)) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "利用回数が上限に達しました" });
         const property = await db.getPublicSnsPropertyById(input.propertyId);
         if (!property) throw new TRPCError({ code: "NOT_FOUND", message: "対象物件は現在公開されていません" });
         const email = input.email.trim().toLowerCase();
@@ -2500,6 +2504,7 @@ ${propList}`,
         }).refine(value => value.content.trim().length > 0 || value.attachments.length > 0, { message: "メッセージまたは添付ファイルを指定してください" })
       )
       .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("memberMail", ctx.req, `user:${ctx.user.id}`);
         if (input.propertyId) {
           const property = await requirePropertyOrExistingDmAccess(
             input.propertyId,
@@ -2665,6 +2670,7 @@ ${propList}`,
         z.object({ partnerId: z.number(), propertyId: z.number().nullable() })
       )
       .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("memberMail", ctx.req, `user:${ctx.user.id}`);
         if (input.propertyId) {
           const property = await requirePropertyOrExistingDmAccess(
             input.propertyId,
@@ -2724,6 +2730,7 @@ ${propList}`,
         })
       )
       .mutation(async ({ input, ctx }) => {
+        await enforceAbuseLimit("memberMail", ctx.req, `user:${ctx.user.id}`);
         let property: Awaited<ReturnType<typeof db.getPropertyById>> = null;
         if (input.propertyId) {
           property = await requirePropertyOrExistingDmAccess(

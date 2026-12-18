@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("./_core/abuseRateLimit", () => ({ enforceAbuseLimit: vi.fn() }));
 vi.mock("./db", () => ({
   getUserByEmail: vi.fn(),
   listRegistrationRequests: vi.fn(),
