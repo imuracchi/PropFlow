@@ -1,3 +1,4 @@
+import { PUBLIC_RECRUITMENT_CONSENT_VERSION, isPublicRecruitmentEligible, publicRecruitmentSummary } from "../shared/publicRecruitment";
 import { countUnreadDmForReminder } from "./_core/unreadDm";
 import { canReceiveNotification, notificationPreferences, type NotificationEvent, type NotificationChannel, type NotificationPreferences } from "../shared/notificationPreferences";
 import {
@@ -10,6 +11,8 @@ import {
   notInArray,
   lt,
   gte,
+  gt,
+  isNotNull,
   lte,
   isNull,
   ne,
@@ -97,6 +100,9 @@ export async function runStartupMigrations() {
   _migrationsDone = true;
 
   const stmts = [
+    "ALTER TABLE `property_search_requests` ADD COLUMN `publicListingConsent` int NOT NULL DEFAULT 0",
+    "ALTER TABLE `property_search_requests` ADD COLUMN `publicListingConsentedAt` datetime NULL",
+    "ALTER TABLE `property_search_requests` ADD COLUMN `publicListingConsentVersion` varchar(20) NULL",
     "ALTER TABLE `users` ADD COLUMN `sessionVersion` int NOT NULL DEFAULT 0",
     "CREATE TABLE IF NOT EXISTS abuse_rate_limits (bucketKey char(64) PRIMARY KEY, hits int unsigned NOT NULL, expiresAt datetime NOT NULL, INDEX idx_abuse_rate_limits_expiry (expiresAt)) ENGINE=InnoDB",
     "ALTER TABLE `properties` ADD COLUMN `published` int NOT NULL DEFAULT 1",
@@ -5414,6 +5420,7 @@ export async function listPropertySearchRequests(
       purchaseTiming: propertySearchRequests.purchaseTiming,
       conditions: propertySearchRequests.conditions,
       notes: propertySearchRequests.notes,
+      publicListingConsent: propertySearchRequests.publicListingConsent,
       anonymous: propertySearchRequests.anonymous,
       adminHidden: propertySearchRequests.adminHidden,
       status: propertySearchRequests.status,
@@ -5538,6 +5545,7 @@ export async function createPropertySearchRequest(
     purchaseTiming?: string | null;
     conditions?: Record<string, string | number | null> | null;
     notes?: string | null;
+    publicListingConsent?: boolean;
     anonymous: boolean;
     status?: "draft" | "active";
   }
@@ -5547,6 +5555,9 @@ export async function createPropertySearchRequest(
   const result = await db.insert(propertySearchRequests).values({
     userId,
     ...data,
+    publicListingConsent: data.publicListingConsent ? 1 : 0,
+    publicListingConsentedAt: data.publicListingConsent ? new Date() : null,
+    publicListingConsentVersion: data.publicListingConsent ? PUBLIC_RECRUITMENT_CONSENT_VERSION : null,
     anonymous: data.anonymous ? 1 : 0,
     status: data.status ?? "active",
     publishedAt: data.status === "draft" ? null : new Date(),
@@ -5572,6 +5583,7 @@ export async function updatePropertySearchRequest(
     purchaseTiming?: string | null;
     conditions?: Record<string, string | number | null> | null;
     notes?: string | null;
+    publicListingConsent?: boolean;
     anonymous: boolean;
     status: "draft" | "active";
   }
@@ -5599,6 +5611,9 @@ export async function updatePropertySearchRequest(
     .update(propertySearchRequests)
     .set({
       ...data,
+      publicListingConsent: data.publicListingConsent ? 1 : 0,
+      publicListingConsentedAt: data.publicListingConsent ? new Date() : null,
+      publicListingConsentVersion: data.publicListingConsent ? PUBLIC_RECRUITMENT_CONSENT_VERSION : null,
       anonymous: data.anonymous ? 1 : 0,
       status: nextStatus,
       publishedAt:
@@ -6925,4 +6940,23 @@ export async function claimWeeklyPropertySearch(weekStart:string,userId:number) 
 export async function completeWeeklyPropertySearch(weekStart:string,userId:number,sent:boolean) {
  const db=await getDb();if(!db)throw new Error("Database not available");
  await db.execute(sql`UPDATE weekly_property_search_deliveries SET status=${sent?'sent':'error'} WHERE weekStart=${weekStart} AND userId=${userId}`);
+}
+
+/** Public projection deliberately excludes member identity and all free-form text. */
+export async function listPublicPropertySearchRequests(id?: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.select({
+    id: propertySearchRequests.id, areas: propertySearchRequests.areas, propertyTypes: propertySearchRequests.propertyTypes,
+    minPrice: propertySearchRequests.minPrice, maxPrice: propertySearchRequests.maxPrice, minArea: propertySearchRequests.minArea, maxArea: propertySearchRequests.maxArea,
+    publicListingConsent: propertySearchRequests.publicListingConsent, publicListingConsentVersion: propertySearchRequests.publicListingConsentVersion,
+    publicListingConsentedAt: propertySearchRequests.publicListingConsentedAt, status: propertySearchRequests.status, adminHidden: propertySearchRequests.adminHidden,
+    expiresAt: propertySearchRequests.expiresAt, ownerStatus: users.status, ownerVerified: users.verified,
+  }).from(propertySearchRequests).innerJoin(users, eq(propertySearchRequests.userId, users.id))
+    .where(and(eq(propertySearchRequests.publicListingConsent, 1), eq(propertySearchRequests.publicListingConsentVersion, PUBLIC_RECRUITMENT_CONSENT_VERSION),
+      isNotNull(propertySearchRequests.publicListingConsentedAt),
+      eq(propertySearchRequests.adminHidden, 0), inArray(propertySearchRequests.status, ["active", "negotiating"]), gt(propertySearchRequests.expiresAt, new Date()), eq(users.status, "active"), eq(users.verified, 1),
+      id === undefined ? undefined : eq(propertySearchRequests.id, id)))
+    .orderBy(desc(propertySearchRequests.publishedAt)).limit(id === undefined ? 100 : 1);
+  return rows.filter(row => isPublicRecruitmentEligible(row)).map(publicRecruitmentSummary);
 }

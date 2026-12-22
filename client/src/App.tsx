@@ -1,3 +1,5 @@
+import { safeMemberReturnTo } from "@shared/memberReturnTo";
+import { PublicRecruitments } from "./pages/PublicRecruitments";
 import React from "react";
 import { ensurePushSubscription } from "./lib/pushSubscription";
 import { Toaster } from "@/components/ui/sonner";
@@ -127,12 +129,8 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       <Login
         onLoginSuccess={async () => {
           await refresh();
-          const returnTo = new URLSearchParams(window.location.search).get("returnTo");
-          setLocation(
-            returnTo && /^\/v2\/property\/\d+$/.test(returnTo)
-              ? returnTo
-              : "/v2/properties"
-          );
+          const returnTo = new URLSearchParams(window.location.search).get("returnTo") ?? `${window.location.pathname}${window.location.search}`;
+          setLocation(safeMemberReturnTo(returnTo));
         }}
       />
     );
@@ -325,6 +323,8 @@ function AppContent() {
       <Route path="/registration-request">
         {() => <RegistrationRequest />}
       </Route>
+      <Route path="/public/recruitments/:id">{params => <PublicRecruitments id={Number(params.id)} />}</Route>
+      <Route path="/public/recruitments">{() => <PublicRecruitments />}</Route>
       <Route path="/public/properties">{() => <PublicPropertyList />}</Route>
       <Route path="/public/preview">{() => <PublicPropertyList preview />}</Route>
       <Route path="/public/login-preview">{() => <PreviewPublicLogin />}</Route>

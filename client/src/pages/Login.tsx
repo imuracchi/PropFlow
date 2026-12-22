@@ -1,3 +1,4 @@
+import { PublicRecruitmentSection } from "./PublicRecruitments";
 import { useRef, useState } from "react";
 import { Building2, CheckCircle, FileText, Loader2, Lock, Mail, Search } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -114,6 +115,7 @@ export default function Login({ onLoginSuccess }: { onLoginSuccess: () => void }
             </div>
           ) : <p className="py-10 text-center text-sm text-[#65748a]">現在公開中の物件はありません。</p>}
         </section>
+        <PublicRecruitmentSection />
       </main>
       <footer className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] text-[#7b8795]"><a href="/terms.html">利用規約</a><a href="/privacy.html">個人情報保護方針</a><span>運営：G-Spec合同会社</span></footer>
       {registration && <div className="fixed inset-0 z-50 grid place-items-end bg-black/55 sm:place-items-center" onClick={() => setRegistration(null)}><div role="dialog" aria-modal="true" className="w-full bg-white p-6 sm:max-w-md sm:border-t-4 sm:border-t-[#173f70]" onClick={event => event.stopPropagation()}><h2 className="text-xl font-bold">{purpose}には会員登録が必要です</h2><p className="mt-3 text-sm leading-7 text-[#526176]">{purpose}には、PropFlowへの会員登録が必要です。PropFlowは不動産事業者向けのサービスです。</p><a href={`/registration-request?sourcePropertyId=${registration.propertyId}&sourceIntent=${registration.intent}`} className="mt-5 flex h-12 w-full items-center justify-center bg-[#173f70] text-sm font-bold text-white">登録申請する</a><a href={`/?returnTo=${encodeURIComponent(`/v2/property/${registration.propertyId}`)}`} className="mt-3 flex h-12 w-full items-center justify-center border border-[#173f70] text-sm font-bold text-[#173f70]">既に会員の方はログイン</a><button type="button" onClick={() => setRegistration(null)} className="mt-4 w-full text-sm font-semibold text-[#65748a]">閉じる</button></div></div>}

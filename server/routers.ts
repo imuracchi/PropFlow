@@ -2973,6 +2973,8 @@ ${propList}`,
   }),
 
   propertySearch: router({
+    publicList: publicProcedure.query(({ ctx }) => { ctx.res.setHeader("Cache-Control", "no-store"); return db.listPublicPropertySearchRequests(); }),
+    publicDetail: publicProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input, ctx }) => { ctx.res.setHeader("Cache-Control", "no-store"); return (await db.listPublicPropertySearchRequests(input.id))[0] ?? null; }),
     hasActive: protectedProcedure.query(() => db.hasActivePropertySearchRequests()),
     list: protectedProcedure.query(({ ctx }) =>
       db.listPropertySearchRequests(
@@ -3118,6 +3120,7 @@ ${propList}`,
             .nullable()
             .optional(),
           notes: z.string().max(5000).nullable().optional(),
+          publicListingConsent: z.boolean().default(false),
           anonymous: z.boolean().default(true),
           status: z.enum(["draft", "active"]).default("active"),
         })
@@ -3195,6 +3198,7 @@ ${propList}`,
             .nullable()
             .optional(),
           notes: z.string().max(5000).nullable().optional(),
+          publicListingConsent: z.boolean().default(false),
           anonymous: z.boolean(),
           status: z.enum(["draft", "active"]),
         })

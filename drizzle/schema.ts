@@ -413,6 +413,9 @@ export const propertySearchRequests = mysqlTable("property_search_requests", {
   conditions:
     json("conditions").$type<Record<string, string | number | null>>(),
   notes: text("notes"),
+  publicListingConsent: int("publicListingConsent").default(0).notNull(),
+  publicListingConsentedAt: datetime("publicListingConsentedAt"),
+  publicListingConsentVersion: varchar("publicListingConsentVersion", { length: 20 }),
   anonymous: int("anonymous").default(1).notNull(),
   adminHidden: int("adminHidden").default(0).notNull(),
   status: mysqlEnum("status", ["draft", "active", "negotiating", "closed"])

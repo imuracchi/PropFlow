@@ -1,3 +1,5 @@
+import { MemberRecruitmentShare } from "../PublicRecruitments";
+import { publicRecruitmentSummary, recruitmentRange } from "@shared/publicRecruitment";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -121,6 +123,7 @@ type Form = {
   notes: string;
   areaAgnostic: boolean;
   anonymous: boolean;
+  publicListingConsent: boolean;
 };
 const emptyForm: Form = {
   title: "",
@@ -146,6 +149,7 @@ const emptyForm: Form = {
   notes: "",
   areaAgnostic: false,
   anonymous: true,
+  publicListingConsent: false,
 };
 
 const money = (value: number | null) =>
@@ -469,6 +473,7 @@ export default function V2PropertySearch() {
       notes: data.notes ?? aiText,
       areaAgnostic: (data.areas ?? []).some((area: unknown) => ["全国", "エリア不問"].includes(String(area).trim())),
       anonymous: true,
+      publicListingConsent: form.publicListingConsent,
     });
     if (data.piiWarning)
       alert(
@@ -547,6 +552,7 @@ export default function V2PropertySearch() {
       },
       notes: form.notes || null,
       anonymous: form.anonymous,
+      publicListingConsent: form.publicListingConsent,
       status,
     };
     if (editingDraftId) {
@@ -612,6 +618,7 @@ export default function V2PropertySearch() {
       notes: item.notes ?? "",
       areaAgnostic: (item.areas ?? []).includes("エリア不問"),
       anonymous: item.anonymous === 1,
+      publicListingConsent: item.publicListingConsent === 1,
     });
     setEditingDraftId(item.id);
     setEditingPublished(item.status !== "draft");
@@ -1125,6 +1132,7 @@ export default function V2PropertySearch() {
                     </span>
                   )}
                 </div>
+                {detailFor?.userId === user?.id && <MemberRecruitmentShare request={detailFor} />}
                 <div className="mt-4 flex items-start gap-3">
                   <h1 className="min-w-0 flex-1 text-[24px] font-bold text-[#102d50]">
                     {cleanTitle(detailFor.title)}
@@ -1935,6 +1943,11 @@ export default function V2PropertySearch() {
                       </small>
                     </span>
                   </label>
+                  <div className="mt-4 border border-[#d4dde7] bg-white p-4">
+                    <label className="flex items-start gap-3"><input type="checkbox" checked={form.publicListingConsent} onChange={e => setForm({ ...form, publicListingConsent: e.target.checked })} className="mt-1" /><span><b>募集条件の概要を非ログインページに掲載する</b><span className="mt-2 block text-sm leading-6">未ログインの方やSNSで共有したURLからも閲覧できます。希望エリアは都道府県等にまとめ、物件種別・予算・面積だけを掲載します。氏名・会社名・連絡先、入力した募集タイトル・補足文は掲載しません。チェックを外して保存すると公開を停止します。<a href="/terms.html#public-recruitment" target="_blank" rel="noreferrer" className="underline">掲載条件</a>を確認のうえ許可してください。会員内の匿名設定とは別の設定です。</span></span></label>
+                    {form.publicListingConsent && <p className="mt-3 border-t pt-3 text-sm">公開用タイトル：{publicRecruitmentSummary({ id: 0, areas: form.areaAgnostic ? ["エリア不問"] : form.areas.split(/[、,\n]/), propertyTypes: form.propertyTypes }).title}<br />公開する予算：{recruitmentRange(form.minPrice ? Number(form.minPrice) * 10000 : null, form.maxPrice ? Number(form.maxPrice) * 10000 : null, "円")}<br />公開する面積：{recruitmentRange(form.minArea ? Number(form.minArea) : null, form.maxArea ? Number(form.maxArea) : null, "㎡")}</p>}
+                  </div>
+
                   <section className="border border-[#9fb4ca] border-t-4 border-t-[#173f70] bg-[#eef4fa] p-4 shadow-sm sm:p-5">
                     <div className="flex items-start gap-3">
                       <span className="grid size-10 shrink-0 place-items-center bg-[#173f70] text-white"><Search size={20} /></span>

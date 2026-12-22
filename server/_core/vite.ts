@@ -41,6 +41,17 @@ async function applySeoMetadata(html: string, pathname: string) {
       url: canonical,
       description,
     };
+  } else if (/^\/public\/recruitments(?:\/\d+)?\/?$/.test(pathname)) {
+    title = "物件をお探しの方がいます｜PropFlow";
+    description = "一般公開を許可した募集の希望エリア・種別・予算・面積をご紹介します。提案には会員登録・ログインが必要です。";
+    canonical = PUBLIC_ORIGIN + "/public/recruitments";
+    const id = pathname.match(/\/(\d+)\/?$/)?.[1];
+    if (id) {
+      const { listPublicPropertySearchRequests } = await import("../db");
+      const item = (await listPublicPropertySearchRequests(Number(id)))[0];
+      if (item) { title = item.title + "｜PropFlow"; description = item.title + "。詳細確認・提案には会員登録・ログインが必要です。"; canonical += "/" + item.id; }
+    }
+    structuredData = { "@context": "https://schema.org", "@type": "WebPage", name: title, url: canonical, description };
   } else {
     const match = pathname.match(/^\/public\/property\/(\d+)\/?$/);
     if (match) {
@@ -144,6 +155,7 @@ export function serveStatic(app: Express) {
     try {
       const template = await fs.promises.readFile(path.resolve(distPath, "index.html"), "utf-8");
       const page = await applySeoMetadata(template, req.path);
+      if (req.path.startsWith("/public/recruitments")) res.setHeader("Cache-Control", "no-store");
       res.status(200).type("html").send(page);
     } catch (error) {
       next(error);
