@@ -8,7 +8,7 @@ const app = await preview({ preview: { host: "127.0.0.1", port: 0, open: false }
 const origin = `http://127.0.0.1:${(app.httpServer.address() as any).port}`;
 const executablePath = [process.env.PUPPETEER_EXECUTABLE_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe"].find(p => p && existsSync(p));
 const browser = await puppeteer.launch({ headless: true, executablePath });
-const fixture = { id: 42, title: "東京都の土地を探しています", areas: ["東京都"], propertyTypes: ["土地"], minPrice: 30000000, maxPrice: 100000000, minArea: 100, maxArea: null };
+const fixture = { id: 42, title: "東京都の土地", areas: ["東京都"], propertyTypes: ["土地"], minPrice: 30000000, maxPrice: 100000000, minArea: 100, maxArea: null };
 let mode: "visible" | "withdrawn" | "error" = "visible";
 let member = false;
 try {
@@ -35,26 +35,15 @@ try {
     else void request.abort();
   });
   await page.goto(origin + "/public/recruitments/42");
-  await page.waitForFunction(() => document.body.innerText.includes("東京都の土地を探しています"));
+  await page.waitForFunction(() => document.body.innerText.includes("東京都の土地"));
   const href = await page.$eval('a[href*="requestId=42"]', el => el.getAttribute("href"));
   assert.equal(href, "/v2/property-search?requestId=42");
-  let copied = "";
-  await page.exposeFunction("captureRecruitment", (value: string) => { copied = value; });
-  await page.evaluate("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async function(text) { return window.captureRecruitment(text); } } })");
-  await page.evaluate(() => (Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("SNS用の紹介文とURLをコピー")))?.click());
-  await page.waitForFunction(() => document.body.innerText.includes("紹介文とURLをコピーしました"));
-
-  assert.ok(copied.includes("https://propflow.jp/public/recruitments/42"));
-  assert.ok(!copied.includes("架空"));
-  console.log("PASS: anonymous detail, login destination and SNS copy");
+  assert.equal(await page.$('textarea[aria-label="SNS用紹介文"]'), null);
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('SNS用の紹介文とURLをコピー')), false);
+  console.log('PASS: anonymous detail and proposal login; no public SNS controls');
   await page.setViewport({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
-  await page.screenshot({ path: resolve("../outputs/public-recruitment-mobile.png"), fullPage: true });
-  await page.evaluate("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async function() { throw new Error('denied'); } } })");
-  await page.evaluate(() => (Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("紹介文とURL")))?.click());
-  await page.waitForSelector('textarea[aria-label="SNS用紹介文"]');
-  assert.ok((await page.$eval('textarea[aria-label="SNS用紹介文"]', el => (el as HTMLTextAreaElement).value)).includes("https://propflow.jp/public/recruitments/42"));
-  console.log("PASS: clipboard refusal offers a manual-copy fallback");
+  await page.screenshot({ path: resolve('../outputs/public-recruitment-mobile.png'), fullPage: true });
   mode = "withdrawn";
   await page.reload();
   await page.waitForFunction(() => document.body.innerText.includes("この募集は一般公開されていないか、募集が終了しています。"));
@@ -67,8 +56,12 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes("募集情報を取得できませんでした。"));
   console.log("PASS: public API failure is disclosed");
   mode = "visible"; await page.goto(origin + "/");
-  await page.waitForFunction(() => document.body.innerText.includes("物件をお探しの方がいます") && document.body.innerText.includes("東京都の土地を探しています"));
+  await page.waitForFunction(() => document.body.innerText.includes("物件をお探しの方がいます") && document.body.innerText.includes("東京都の土地"));
   console.log("PASS: public section appears on login page");
+  await page.goto(origin + '/propflow-intro.html');
+  await page.waitForFunction(() => document.querySelector('#recruitment-cards')?.textContent?.includes('東京都の土地'));
+  assert.equal(await page.$eval('#recruitment-cards a', el => el.getAttribute('href')), '/public/recruitments/42');
+  console.log('PASS: service introduction shows live anonymous recruitment cards');
   member = true;
   await page.setViewport({ width: 1440, height: 1000 });
   await page.goto(origin + "/v2/property-search?requestId=42");

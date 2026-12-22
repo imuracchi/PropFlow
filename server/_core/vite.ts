@@ -50,7 +50,7 @@ async function applySeoMetadata(html: string, pathname: string) {
     if (id) {
       const { listPublicPropertySearchRequests } = await import("../db");
       const item = (await listPublicPropertySearchRequests(Number(id)))[0];
-      if (item) { title = item.title + "｜PropFlow"; description = item.title + "。詳細確認・提案には会員登録・ログインが必要です。"; canonical += "/" + item.id; }
+      if (item) { title = item.title + "｜PropFlow"; description = item.title + "。物件の提案には会員登録・ログインが必要です。"; canonical += "/" + item.id; }
     }
     structuredData = { "@context": "https://schema.org", "@type": "WebPage", name: title, url: canonical, description };
   } else {

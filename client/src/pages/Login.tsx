@@ -93,7 +93,7 @@ export default function Login({ onLoginSuccess }: { onLoginSuccess: () => void }
 
         <section className="border-t border-[#d7e0e9] bg-[#f5f7fa] px-4 py-7 sm:px-7 lg:px-9">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div><p className="text-[10px] font-bold tracking-[.18em] text-[#5d7797]">PUBLIC PROPERTY</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">公開中の物件</h2></div>
+            <div><p className="text-[10px] font-bold tracking-[.18em] text-[#5d7797]">PUBLIC PROPERTY</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">公開中の物件</h2><p className="mt-2 text-sm text-[#65748a]">公開されている物件情報の一部をご紹介します。気になる物件の概要をご確認ください。</p></div>
             <a href="/public/properties" className="inline-flex h-11 items-center justify-center gap-2 bg-[#173f70] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0f3159]"><Search size={16} />公開物件をもっと見る</a>
           </div>
           {publicPropertiesQuery.isLoading ? <p className="py-10 text-center text-sm text-[#65748a]">公開物件を読み込み中…</p> : properties.length > 0 ? (

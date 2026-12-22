@@ -10,14 +10,16 @@ const finite = (value: unknown) => typeof value === "number" && Number.isFinite(
 export function publicRecruitmentSummary(row: Source) {
   const areas = [...new Set((Array.isArray(row.areas) ? row.areas : []).flatMap(value => {
     if (typeof value !== "string") return [];
-    if (REGIONS.includes(value.trim())) return [value.trim()];
+    if (["一都三県", "1都3県"].some(alias => value.trim().startsWith(alias))) return ["首都圏"];
+    const region = REGIONS.find(label => value.trim().startsWith(label));
+    if (region) return [region];
     const prefecture = extractJapanesePrefecture(value);
     return prefecture === "その他" ? [] : [prefecture];
   }))].slice(0, 20);
   const propertyTypes = [...new Set((Array.isArray(row.propertyTypes) ? row.propertyTypes : []).filter(value => typeof value === "string" && TYPES.includes(value)))] as string[];
   return {
     id: row.id,
-    title: `${areas.length ? `${areas.slice(0, 2).join("・")}の` : ""}${propertyTypes.slice(0, 2).join("・") || "売買物件"}を探しています`,
+    title: `${areas.length ? `${areas.slice(0, 2).join("・")}の` : ""}${propertyTypes.slice(0, 2).join("・") || "売買物件"}`,
     areas, propertyTypes,
     minPrice: finite(row.minPrice), maxPrice: finite(row.maxPrice),
     minArea: finite(row.minArea), maxArea: finite(row.maxArea),
