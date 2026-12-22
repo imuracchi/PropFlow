@@ -1994,6 +1994,7 @@ export default function V2PropertySearch() {
                     >
                       戻る
                     </button>
+                    {!editingPublished && <p className="col-span-2 text-xs text-[#65748a] sm:col-span-3">掲載期間は募集開始から2か月です。期限の7日前にメールでお知らせします。</p>}
                     {!editingPublished && (
                       <button
                         onClick={() => publish("draft")}

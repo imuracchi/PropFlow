@@ -135,7 +135,7 @@ export default function RegistrationRequest() {
       <div className="w-full border border-[#d6dee8] bg-white">
         <header className="border-b border-[#dce3eb] px-6 py-6">
           <div className="flex items-center gap-2 text-[#173f70]"><Building2 size={22}/><span className="font-bold">PropFlow</span></div>
-          <h1 className="mt-4 text-[22px] font-bold text-[#102d50]">名刺を送って代理登録</h1>
+          <h1 className="mt-4 text-[22px] font-bold text-[#102d50]">名刺を送って会員登録</h1>
           <p className="mt-2 text-[13px] leading-6 text-[#65748a]">名刺画像を1枚送るだけで申請できます。入力作業は必要ありません。</p>
           {sourcePropertyId > 0 && <p className="mt-3 border-l-4 border-[#173f70] bg-[#edf3f8] px-3 py-2 text-xs font-bold text-[#173f70]">PF-{sourcePropertyId} の物件詳細PDF閲覧に向けた登録申請です</p>}
         </header>

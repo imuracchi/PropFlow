@@ -1,3 +1,4 @@
+import { recruitmentExpiry } from "../shared/recruitmentExpiry";
 import { PUBLIC_RECRUITMENT_CONSENT_VERSION, isPublicRecruitmentEligible, publicRecruitmentSummary } from "../shared/publicRecruitment";
 import { countUnreadDmForReminder } from "./_core/unreadDm";
 import { canReceiveNotification, notificationPreferences, type NotificationEvent, type NotificationChannel, type NotificationPreferences } from "../shared/notificationPreferences";
@@ -509,6 +510,10 @@ export async function runStartupMigrations() {
     const { publishExistingRecruitmentsOnce } = await import("./_core/existingRecruitmentRollout");
     const rollout = await publishExistingRecruitmentsOnce(conn);
     if (rollout.applied) console.log(`[migration] Existing recruitment publication rollout: updated=${rollout.updated}`);
+    const { extendRecruitmentsOnce } = await import("./_core/recruitmentExpiryRollout");
+    const extension = await extendRecruitmentsOnce(conn);
+    if (extension.applied) console.log(`[migration] Recruitment expiry extension: updated=${extension.updated}`);
+    await conn.execute(`CREATE TABLE IF NOT EXISTS recruitment_expiry_notices (requestId int NOT NULL, expiresAt datetime NOT NULL, status varchar(16) NOT NULL, attemptedAt datetime NOT NULL, PRIMARY KEY(requestId, expiresAt)) ENGINE=InnoDB`);
     console.log("[migration] Startup migrations completed");
   } catch (e: any) {
     console.error("[migration] Connection failed:", e.message);
@@ -5566,7 +5571,7 @@ export async function createPropertySearchRequest(
     anonymous: data.anonymous ? 1 : 0,
     status: data.status ?? "active",
     publishedAt: data.status === "draft" ? null : new Date(),
-    expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    expiresAt: recruitmentExpiry(),
   });
   const id = Number(result[0].insertId);
   if (data.status !== "draft") notifyPublishedPropertySearch(id);
@@ -5622,6 +5627,8 @@ export async function updatePropertySearchRequest(
       publicListingConsentVersion: data.publicListingConsent ? PUBLIC_RECRUITMENT_CONSENT_VERSION : null,
       anonymous: data.anonymous ? 1 : 0,
       status: nextStatus,
+      ...(existing[0].status === "draft" && nextStatus === "active"
+        ? { expiresAt: recruitmentExpiry() } : {}),
       publishedAt:
         nextStatus === "draft" ? null : (existing[0].publishedAt ?? new Date()),
     })

@@ -742,6 +742,12 @@ async function startServer() {
   });
   console.log("[CRON] Unread DM check scheduled at 19:00 JST daily");
 
+  cron.schedule("0 * * * *", async () => {
+    try { const { sendRecruitmentExpiryNotices } = await import("./recruitmentExpiryNotice"); console.log("[CRON] Recruitment expiry notices:", await sendRecruitmentExpiryNotices()); }
+    catch (error) { console.error("[CRON] Recruitment expiry notice failed:", error); }
+  }, { timezone: "Asia/Tokyo" });
+  console.log("[CRON] Recruitment expiry notices scheduled hourly, seven days before expiry");
+
   // 物件募集は公開時に通知するため、翌朝のまとめ配信は行わない。
   cron.schedule("0 10 * * 1", async () => {
     try {const {sendWeeklyPropertySearchDigest}=await import("./weeklyPropertySearchDigest");console.log("[CRON] Weekly recruitment digest:",await sendWeeklyPropertySearchDigest());}
