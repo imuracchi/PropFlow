@@ -1,3 +1,4 @@
+import { originalPagePath } from "./publicPagePath";
 import express, { type Express } from "express";
 import fs from "fs";
 import { type Server } from "http";
@@ -128,7 +129,7 @@ export async function setupVite(app: Express, server: Server) {
         `src="/src/main.tsx?v=${nanoid()}"`
       );
       const transformed = await vite.transformIndexHtml(url, template);
-      const page = await applySeoMetadata(transformed, req.path);
+      const page = await applySeoMetadata(transformed, originalPagePath(req.originalUrl));
       res.status(200).set({ "Content-Type": "text/html" }).end(page);
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
@@ -154,8 +155,8 @@ export function serveStatic(app: Express) {
   app.use("*", async (req, res, next) => {
     try {
       const template = await fs.promises.readFile(path.resolve(distPath, "index.html"), "utf-8");
-      const page = await applySeoMetadata(template, req.path);
-      if (req.path.startsWith("/public/recruitments")) res.setHeader("Cache-Control", "no-store");
+      const page = await applySeoMetadata(template, originalPagePath(req.originalUrl));
+      if (originalPagePath(req.originalUrl).startsWith("/public/recruitments")) res.setHeader("Cache-Control", "no-store");
       res.status(200).type("html").send(page);
     } catch (error) {
       next(error);
