@@ -100,6 +100,7 @@ export async function runStartupMigrations() {
   _migrationsDone = true;
 
   const stmts = [
+    "ALTER TABLE `property_search_requests` ADD COLUMN `publicListingSource` varchar(24) NOT NULL DEFAULT 'member'",
     "ALTER TABLE `property_search_requests` ADD COLUMN `publicListingConsent` int NOT NULL DEFAULT 0",
     "ALTER TABLE `property_search_requests` ADD COLUMN `publicListingConsentedAt` datetime NULL",
     "ALTER TABLE `property_search_requests` ADD COLUMN `publicListingConsentVersion` varchar(20) NULL",
@@ -505,6 +506,9 @@ export async function runStartupMigrations() {
         }
       }
     }
+    const { publishExistingRecruitmentsOnce } = await import("./_core/existingRecruitmentRollout");
+    const rollout = await publishExistingRecruitmentsOnce(conn);
+    if (rollout.applied) console.log(`[migration] Existing recruitment publication rollout: updated=${rollout.updated}`);
     console.log("[migration] Startup migrations completed");
   } catch (e: any) {
     console.error("[migration] Connection failed:", e.message);
@@ -5556,6 +5560,7 @@ export async function createPropertySearchRequest(
     userId,
     ...data,
     publicListingConsent: data.publicListingConsent ? 1 : 0,
+      publicListingSource: "member",
     publicListingConsentedAt: data.publicListingConsent ? new Date() : null,
     publicListingConsentVersion: data.publicListingConsent ? PUBLIC_RECRUITMENT_CONSENT_VERSION : null,
     anonymous: data.anonymous ? 1 : 0,
@@ -5612,6 +5617,7 @@ export async function updatePropertySearchRequest(
     .set({
       ...data,
       publicListingConsent: data.publicListingConsent ? 1 : 0,
+      publicListingSource: "member",
       publicListingConsentedAt: data.publicListingConsent ? new Date() : null,
       publicListingConsentVersion: data.publicListingConsent ? PUBLIC_RECRUITMENT_CONSENT_VERSION : null,
       anonymous: data.anonymous ? 1 : 0,
@@ -6949,12 +6955,12 @@ export async function listPublicPropertySearchRequests(id?: number) {
   const rows = await db.select({
     id: propertySearchRequests.id, areas: propertySearchRequests.areas, propertyTypes: propertySearchRequests.propertyTypes,
     minPrice: propertySearchRequests.minPrice, maxPrice: propertySearchRequests.maxPrice, minArea: propertySearchRequests.minArea, maxArea: propertySearchRequests.maxArea,
-    publicListingConsent: propertySearchRequests.publicListingConsent, publicListingConsentVersion: propertySearchRequests.publicListingConsentVersion,
+    publicListingSource: propertySearchRequests.publicListingSource, publicListingConsent: propertySearchRequests.publicListingConsent, publicListingConsentVersion: propertySearchRequests.publicListingConsentVersion,
     publicListingConsentedAt: propertySearchRequests.publicListingConsentedAt, status: propertySearchRequests.status, adminHidden: propertySearchRequests.adminHidden,
     expiresAt: propertySearchRequests.expiresAt, ownerStatus: users.status, ownerVerified: users.verified,
   }).from(propertySearchRequests).innerJoin(users, eq(propertySearchRequests.userId, users.id))
     .where(and(eq(propertySearchRequests.publicListingConsent, 1), eq(propertySearchRequests.publicListingConsentVersion, PUBLIC_RECRUITMENT_CONSENT_VERSION),
-      isNotNull(propertySearchRequests.publicListingConsentedAt),
+      or(eq(propertySearchRequests.publicListingSource, "operator-rollout"), isNotNull(propertySearchRequests.publicListingConsentedAt)),
       eq(propertySearchRequests.adminHidden, 0), inArray(propertySearchRequests.status, ["active", "negotiating"]), gt(propertySearchRequests.expiresAt, new Date()), eq(users.status, "active"), eq(users.verified, 1),
       id === undefined ? undefined : eq(propertySearchRequests.id, id)))
     .orderBy(desc(propertySearchRequests.publishedAt)).limit(id === undefined ? 100 : 1);

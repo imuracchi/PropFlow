@@ -7,6 +7,17 @@ describe("anonymous public recruitment", () => {
     expect(isPublicRecruitmentEligible(eligible, now)).toBe(true);
     expect(isPublicRecruitmentEligible({ ...eligible, status: "negotiating" }, now)).toBe(true);
   });
+  it("accepts the operator rollout without recording fictitious member consent", () => {
+    expect(isPublicRecruitmentEligible({ ...eligible, publicListingSource: "operator-rollout", publicListingConsentedAt: null }, now)).toBe(true);
+    expect(isPublicRecruitmentEligible({ ...eligible, publicListingSource: "member", publicListingConsentedAt: null }, now)).toBe(false);
+  });
+  it("keeps SNS copy available without public publication and uses a login-required URL", () => {
+    const row = publicRecruitmentSummary({ id: 42, areas: ["東京都"], propertyTypes: ["土地"] });
+    const text = recruitmentShareText(row, false);
+    expect(text).toContain("https://propflow.jp/v2/property-search?requestId=42");
+    expect(text).not.toContain("/public/recruitments/");
+    expect(text.split("\n")).toHaveLength(8);
+  });
   it.each([
     { publicListingConsent: 0 }, { publicListingConsentVersion: "old-version" }, { publicListingConsentedAt: null },
     { status: "draft" }, { status: "closed" }, { adminHidden: 1 }, { expiresAt: now },

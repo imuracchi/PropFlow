@@ -24,8 +24,8 @@ export function publicRecruitmentSummary(row: Source) {
   };
 }
 export type PublicRecruitment = ReturnType<typeof publicRecruitmentSummary>;
-export function isPublicRecruitmentEligible(row: { publicListingConsent: number; publicListingConsentVersion: string | null; publicListingConsentedAt: Date | null; status: string; adminHidden: number; expiresAt: Date; ownerStatus: string; ownerVerified: number }, now = new Date()) {
-  return row.publicListingConsent === 1 && row.publicListingConsentVersion === PUBLIC_RECRUITMENT_CONSENT_VERSION && !!row.publicListingConsentedAt &&
+export function isPublicRecruitmentEligible(row: { publicListingSource?: string; publicListingConsent: number; publicListingConsentVersion: string | null; publicListingConsentedAt: Date | null; status: string; adminHidden: number; expiresAt: Date; ownerStatus: string; ownerVerified: number }, now = new Date()) {
+  return row.publicListingConsent === 1 && row.publicListingConsentVersion === PUBLIC_RECRUITMENT_CONSENT_VERSION && (row.publicListingSource === "operator-rollout" || ((row.publicListingSource ?? "member") === "member" && !!row.publicListingConsentedAt)) &&
     ["active", "negotiating"].includes(row.status) && row.adminHidden === 0 && row.expiresAt.getTime() > now.getTime() && row.ownerStatus === "active" && row.ownerVerified === 1;
 }
 export function recruitmentRange(min: number | null, max: number | null, unit: "円" | "㎡") {
@@ -33,6 +33,6 @@ export function recruitmentRange(min: number | null, max: number | null, unit: "
   if (min == null && max == null) return "指定なし";
   return `${min == null ? "下限なし" : format(min)}〜${max == null ? "上限なし" : format(max)}`;
 }
-export function recruitmentShareText(row: PublicRecruitment) {
-  return ["【物件をお探しの方がいます】", row.title, `希望エリア：${row.areas.join("・") || "会員ページで確認"}`, `物件種別：${row.propertyTypes.join("・") || "売買物件"}`, `予算：${recruitmentRange(row.minPrice, row.maxPrice, "円")}`, `面積：${recruitmentRange(row.minArea, row.maxArea, "㎡")}`, "物件の提案には会員登録・ログインが必要です。", `https://propflow.jp/public/recruitments/${row.id}`].join("\n");
+export function recruitmentShareText(row: PublicRecruitment, publicPage = true) {
+  return ["【物件をお探しの方がいます】", row.title, `希望エリア：${row.areas.join("・") || "会員ページで確認"}`, `物件種別：${row.propertyTypes.join("・") || "売買物件"}`, `予算：${recruitmentRange(row.minPrice, row.maxPrice, "円")}`, `面積：${recruitmentRange(row.minArea, row.maxArea, "㎡")}`, "物件の提案には会員登録・ログインが必要です。", publicPage ? `https://propflow.jp/public/recruitments/${row.id}` : `https://propflow.jp/v2/property-search?requestId=${row.id}`].join("\n");
 }

@@ -23,6 +23,7 @@ try {
         if (path.startsWith("propertySearch.public") && mode === "error") return { error: { json: { message: "Unavailable", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } } };
         let data: any = [];
         if (path === "auth.me") data = member ? { id: 7, role: "user", name: "架空会員", company: "架空会社", verified: 1, termsAgreedVersion: "2026-08-25" } : null;
+        if (path === "propertySearch.list") data = [{ ...fixture, title: "架空会員の内部用タイトル", userId: 7, status: "active", anonymous: 1, publicListingConsent: 0, adminHidden: 0, notes: "private@example.invalid", expiresAt: new Date(Date.now() + 86400000).toISOString(), publishedAt: new Date().toISOString(), createdAt: new Date().toISOString(), proposalCount: 0, unreadProposalCount: 0 }];
         if (path === "propertySearch.publicList") data = mode === "withdrawn" ? [] : [fixture];
         if (path === "propertySearch.publicDetail") data = mode === "withdrawn" ? null : fixture;
         if (path === "property.previousWeekSummary") data = { count: 0 };
@@ -70,6 +71,13 @@ try {
   console.log("PASS: public section appears on login page");
   member = true;
   await page.setViewport({ width: 1440, height: 1000 });
+  await page.goto(origin + "/v2/property-search?requestId=42");
+  await page.waitForSelector('textarea[aria-label="SNS用紹介文"]');
+  const privateText = await page.$eval('textarea[aria-label="SNS用紹介文"]', el => (el as HTMLTextAreaElement).value);
+  assert.ok(privateText.includes("https://propflow.jp/v2/property-search?requestId=42"));
+  assert.ok(!privateText.includes("/public/recruitments/"));
+  assert.ok(!privateText.includes("架空会員") && !privateText.includes("private@example"));
+  console.log("PASS: SNS text remains visible with public listing OFF and contains only a member URL");
   await page.goto(origin + "/v2/property-search");
   await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some(b => b.offsetParent && b.textContent?.trim() === "物件を募集する"));
   await page.evaluate(() => (Array.from(document.querySelectorAll("button")).find(b => b.offsetParent && b.textContent?.trim() === "物件を募集する"))?.click());

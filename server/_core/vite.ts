@@ -44,7 +44,7 @@ async function applySeoMetadata(html: string, pathname: string) {
     };
   } else if (/^\/public\/recruitments(?:\/\d+)?\/?$/.test(pathname)) {
     title = "物件をお探しの方がいます｜PropFlow";
-    description = "一般公開を許可した募集の希望エリア・種別・予算・面積をご紹介します。提案には会員登録・ログインが必要です。";
+    description = "一般公開中の募集の希望エリア・種別・予算・面積をご紹介します。提案には会員登録・ログインが必要です。";
     canonical = PUBLIC_ORIGIN + "/public/recruitments";
     const id = pathname.match(/\/(\d+)\/?$/)?.[1];
     if (id) {
