@@ -18,7 +18,7 @@ export function RecruitmentShare({ item, publicPage = true, showText = false }: 
   </div>;
 }
 
-function RecruitmentCard({ item, detail = false }: { item: PublicRecruitment; detail?: boolean }) {
+function RecruitmentCard({ item }: { item: PublicRecruitment }) {
   return <article className="flex border border-[#ccd7e3] bg-white shadow-[0_2px_10px_rgba(23,63,112,.06)]">
     <div className="flex w-full flex-col p-4">
       <div className="flex items-center justify-between gap-3 text-[11px] font-bold"><span className="bg-[#edf3f8] px-2 py-1 text-[#315d8b]">募集中</span></div>
@@ -30,8 +30,7 @@ function RecruitmentCard({ item, detail = false }: { item: PublicRecruitment; de
         <div><dt className="text-[#65748a]">希望面積</dt><dd>{recruitmentRange(item.minArea, item.maxArea, "㎡")}</dd></div>
       </dl>
       <div className="mt-auto grid gap-2 pt-4">
-        {!detail && <a href={`/public/recruitments/${item.id}`} className="flex h-11 items-center justify-center gap-2 bg-[#173f70] px-3 text-xs font-bold text-white"><Search size={16} />募集内容を見る</a>}
-        <a href={`/v2/property-search?requestId=${item.id}`} className={detail ? "flex h-11 items-center justify-center gap-2 bg-[#173f70] px-3 text-xs font-bold text-white" : "flex h-11 items-center justify-center gap-2 border border-[#173f70] px-3 text-xs font-bold text-[#173f70]"}><Send size={16} />ログインして物件を提案</a>
+        <a href={`/v2/property-search?requestId=${item.id}`} className="flex h-11 items-center justify-center gap-2 bg-[#173f70] px-3 text-xs font-bold text-white"><Send size={16} />ログインして物件を提案</a>
       </div>
     </div>
   </article>;
@@ -58,7 +57,7 @@ export function PublicRecruitments({ id }: { id?: number }) {
     <header className="border-b bg-white"><div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 p-4"><a href="/" className="mr-auto text-xl font-bold text-[#173f70]">PropFlow</a><a href="/public/properties" className="text-sm">公開物件</a><a href="/registration-request" className="bg-[#173f70] px-4 py-3 text-sm font-bold text-white">無料登録</a><a href="/v2/property-search" className="text-sm font-bold">会員ログイン</a></div></header>
     <main className="mx-auto max-w-6xl p-4 py-8 sm:p-8"><h1 className="text-2xl font-bold text-[#173f70]">物件をお探しの方がいます</h1><p className="mt-3 text-sm leading-7">一般公開中の購入・仕入れ条件の概要です。氏名・会社名・連絡先は表示しません。募集内容の確認はログイン不要です。物件の提案には会員登録とログインが必要です。</p>
       {id !== undefined && <a href="/public/recruitments" className="mt-4 inline-block text-sm underline">募集中の一覧へ</a>}
-      {query.isLoading ? <p className="mt-8" role="status">読み込み中…</p> : query.isError ? <p className="mt-8" role="alert">募集情報を取得できませんでした。</p> : items.length ? <div className="mt-8 grid gap-5 md:grid-cols-2">{items.map(item => <RecruitmentCard key={item.id} item={item} detail={id !== undefined} />)}</div> : <p className="mt-8 border bg-white p-6">{id === undefined ? "現在、一般公開中の募集はありません。" : "この募集は一般公開されていないか、募集が終了しています。"}</p>}
+      {query.isLoading ? <p className="mt-8" role="status">読み込み中…</p> : query.isError ? <p className="mt-8" role="alert">募集情報を取得できませんでした。</p> : items.length ? <div className="mt-8 grid gap-5 md:grid-cols-2">{items.map(item => <RecruitmentCard key={item.id} item={item} />)}</div> : <p className="mt-8 border bg-white p-6">{id === undefined ? "現在、一般公開中の募集はありません。" : "この募集は一般公開されていないか、募集が終了しています。"}</p>}
     </main><footer className="flex justify-center gap-5 p-6 text-xs"><a href="/terms.html">利用規約</a><a href="/privacy.html">個人情報保護方針</a></footer>
   </div>;
 }

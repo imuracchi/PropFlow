@@ -60,7 +60,7 @@ try {
   console.log("PASS: public section appears on login page");
   await page.goto(origin + '/propflow-intro.html');
   await page.waitForFunction(() => document.querySelector('#recruitment-cards')?.textContent?.includes('東京都の土地'));
-  assert.equal(await page.$eval('#recruitment-cards a', el => el.getAttribute('href')), '/public/recruitments/42');
+  assert.equal(await page.$eval('#recruitment-cards a', el => el.getAttribute('href')), '/v2/property-search?requestId=42');
   console.log('PASS: service introduction shows live anonymous recruitment cards');
   member = true;
   await page.setViewport({ width: 1440, height: 1000 });

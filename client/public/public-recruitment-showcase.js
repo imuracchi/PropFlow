@@ -32,8 +32,8 @@
           `希望面積：${range(item.minArea, item.maxArea, false)}`,
         ]) details.append(element('p', text));
         card.append(details);
-        const link = element('a', '募集内容を見る', 'btn-primary');
-        link.href = `/public/recruitments/${item.id}`;
+        const link = element('a', 'ログインして物件を提案', 'btn-primary');
+        link.href = `/v2/property-search?requestId=${item.id}`;
         link.style.cssText = 'margin-top:16px;display:flex;font-size:13px';
         card.append(link);
         container.append(card);
